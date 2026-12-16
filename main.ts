@@ -15,11 +15,21 @@ const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
 const name = readdirSync(inDir).find((f) => f.endsWith('.in'));
-const text = readFileSync(inDir + '/' + name, 'utf8');
-const masked = text
-  .replace(KEYS, '[KEY]')
-  .replace(EMAILS, '[EMAIL]')
-  .replace(CARDS, '[CARD]');
+
+// Work on the bytes through a latin1 view instead of decoding UTF-8:
+// every character the patterns name is ASCII, no match can hold a byte
+// above 127, and such a byte is a non-word character to these regexes
+// exactly as the non-ASCII character it belongs to is, so the masked
+// bytes are identical either way (checked against the decoded-text
+// version on the public examples and generated edge cases) while a
+// megabyte of log is never decoded and re-encoded. Writing the string
+// back as latin1 returns each untouched byte as it was, CR LF included.
+let text = readFileSync(inDir + '/' + name, 'latin1');
+// Every key prefix ends in "k_" and every email holds "@", so a log
+// without one of those markers cannot match that pass at all.
+if (text.includes('k_')) text = text.replace(KEYS, '[KEY]');
+if (text.includes('@')) text = text.replace(EMAILS, '[EMAIL]');
+text = text.replace(CARDS, '[CARD]');
 
 mkdirSync(outDir, { recursive: true });
-writeFileSync(outDir + '/' + name.slice(0, -3) + '.out', masked, 'utf8');
+writeFileSync(outDir + '/' + name.slice(0, -3) + '.out', text, 'latin1');
